@@ -38,30 +38,32 @@ class ChimePlayer(volumePct: Int, private val voice: Int) {
         // Build the sounds on this thread. The 3 second "get ready" covers the wait.
         val sounds = Chimes.sounds(voice)
 
-        val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-            .build()
-        val fmt = AudioFormat.Builder()
-            .setSampleRate(Chimes.RATE)
-            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-            .build()
-        val minBuf = AudioTrack.getMinBufferSize(
-            Chimes.RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
-        )
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(attrs)
-            .setAudioFormat(fmt)
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .setBufferSizeInBytes(max(minBuf * 2, CHUNK * 4))
-            .build()
-
-        val mix = FloatArray(CHUNK)
-        val out = ShortArray(CHUNK)
-        val voices = ArrayList<IntArray>() // [soundIndex, position]
+        var track: AudioTrack? = null
         try {
-            track.play()
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            val fmt = AudioFormat.Builder()
+                .setSampleRate(Chimes.RATE)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build()
+            val minBuf = AudioTrack.getMinBufferSize(
+                Chimes.RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+            )
+            val t = AudioTrack.Builder()
+                .setAudioAttributes(attrs)
+                .setAudioFormat(fmt)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .setBufferSizeInBytes(max(minBuf * 2, CHUNK * 4))
+                .build()
+            track = t
+
+            val mix = FloatArray(CHUNK)
+            val out = ShortArray(CHUNK)
+            val voices = ArrayList<IntArray>() // [soundIndex, position]
+            t.play()
             while (alive) {
                 while (true) {
                     val i = queue.poll() ?: break
@@ -82,16 +84,18 @@ class ChimePlayer(volumePct: Int, private val voice: Int) {
                     val x = (mix[k] * g).coerceIn(-1f, 1f)
                     out[k] = (x * 32767f).toInt().toShort()
                 }
-                track.write(out, 0, CHUNK) // blocks, which paces this loop
+                // Blocks, which paces this loop. A negative result means the audio
+                // output is gone, so stop instead of spinning.
+                if (t.write(out, 0, CHUNK) < 0) break
             }
         } catch (_: Exception) {
         } finally {
             try {
-                track.pause()
-                track.flush()
+                track?.pause()
+                track?.flush()
             } catch (_: Exception) {
             }
-            track.release()
+            track?.release()
         }
     }
 

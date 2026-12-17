@@ -310,7 +310,7 @@ class BreathService : Service() {
     private fun registerNoisy() {
         if (noisyRegistered) return
         val f = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(noisy, f, Context.RECEIVER_EXPORTED)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(noisy, f, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(noisy, f)
         noisyRegistered = true
     }
